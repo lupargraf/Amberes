@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="./favicon-comidas.png?v=1">
   <link rel="shortcut icon" type="image/png" href="./favicon-comidas.png?v=1">
   <link rel="apple-touch-icon" href="./favicon-comidas.png?v=1">
-  
+
   <style>
     :root {
       --bg: #eef2f6;
@@ -60,6 +60,20 @@
       max-width: 1180px;
       margin: 0 auto;
     }
+    .brand-banner {
+      max-width: 430px;
+      margin: 28px auto 14px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .brand-banner img {
+      width: 112px;
+      height: 112px;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.14));
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -70,7 +84,7 @@
     }
     .auth-card {
       max-width: 430px;
-      margin: 50px auto;
+      margin: 0 auto 50px;
       background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
     }
     h1, h2, h3 { margin-top: 0; color: var(--primary); }
@@ -372,6 +386,11 @@
 </head>
 <body>
   <div class="container">
+    <!-- BANNER EXTERIOR SOBRE EL LOGIN -->
+    <div id="brandBanner" class="brand-banner">
+      <img src="./favicon-comidas.png?v=1" alt="Comedor Amberes, 3" />
+    </div>
+
     <!-- VISTA LOGIN / ALTA -->
     <div id="authView" class="card auth-card">
       <h1>Comedor Amberes, 3</h1>
@@ -489,7 +508,6 @@
   </div>
 
   <script>
-    // Sustituye esta URL por la de tu implementación de Google Apps Script (/exec)
     const API_URL = 'https://script.google.com/macros/s/AKfycby52UJPfc969AB-xkcI7cq-VOMMupJ-bTaXczsQAzCW11vSwTFUkD95fM2839on-S93wg/exec';
 
     let authMode = 'login';
@@ -583,6 +601,7 @@
           people: data.people || []
         };
         document.getElementById('authView').classList.add('hidden');
+        document.getElementById('brandBanner').classList.add('hidden');
         if (data.role === 'kitchen') {
           kitWeekOffset = 0;
           document.getElementById('kitchenView').classList.remove('hidden');
@@ -607,6 +626,7 @@
       document.getElementById('residentView').classList.add('hidden');
       document.getElementById('kitchenView').classList.add('hidden');
       document.getElementById('authView').classList.remove('hidden');
+      document.getElementById('brandBanner').classList.remove('hidden');
       document.getElementById('authPass').value = '';
       showMsg('authMsg', '');
       showMsg('resMsg', '');

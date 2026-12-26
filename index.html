@@ -509,7 +509,6 @@
       <div class="topbar">
         <div>
           <h2 style="margin-bottom: 4px;">Panel de Cocina</h2>
-          <span class="note">En la semana actual se muestran los días desde hoy hasta el domingo; las siguientes, completas.</span>
         </div>
         <div class="actions">
           <button class="btn-secondary" onclick="refreshKitchen()">Actualizar</button>
@@ -524,7 +523,7 @@
 
       <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:10px;">
         <div class="week-title" id="kitWeekTitle" style="margin-bottom:0;"></div>
-        <div class="scroll-hint" id="kitScrollHint">⇄ Desliza solo los días (nombres fijos)</div>
+        <div class="scroll-hint" id="kitScrollHint">⇄ Desliza solo los días</div>
       </div>
 
       <div class="table-wrap" id="kitchenTableWrap">
@@ -933,12 +932,6 @@
         });
       }
 
-      html += '<tr class="totals-row"><td class="name-col">TOTAL</td>';
-      totals.forEach(t => {
-        html += `<td class="lunch-cell">${t.l}</td><td class="dinner-cell">${t.d}</td>`;
-      });
-      html += '</tr></tbody>';
-
       const table = document.getElementById('kitchenTable');
       table.innerHTML = html;
 
@@ -950,6 +943,39 @@
         hint.classList.toggle('hidden', !needsScroll);
       });
     }
+
+    function handleKitchenSaveMeals(sheet, username, password, updates) {
+  if (
+    String(username || '').trim().toLowerCase() !== KITCHEN_USER ||
+    String(password || '').trim() !== KITCHEN_PASS
+  ) {
+    return { ok: false, error: 'Acceso denegado.' };
+  }
+
+  const list = Array.isArray(updates) ? updates : [];
+  if (list.length === 0) {
+    return handleKitchenData(sheet, username, password);
+  }
+
+  let { values } = readSheet(sheet);
+
+  list.forEach(item => {
+    const name = String(item.name || '').trim();
+    const category = String(item.category || '').trim().toUpperCase();
+    const dateStr = formatDateKey(item.date);
+    const code = Number(item.code || 0);
+    if (!name || !dateStr) return;
+
+    const col = findColumnByName(values, name, category || null);
+    if (col === -1) return;
+
+    const row = findOrCreateDateRow(sheet, values, dateStr);
+    sheet.getRange(row, col).setValue(code);
+    values = readSheet(sheet).values;
+  });
+
+  return handleKitchenData(sheet, username, password);
+}
   </script>
 </body>
 </html>

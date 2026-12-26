@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Control de Almuerzos y Cenas</title>
+  <title>Comidas Amberes 3</title>
 
   <link rel="icon" type="image/png" href="./favicon-comidas.png?v=1">
   <link rel="shortcut icon" type="image/png" href="./favicon-comidas.png?v=1">
@@ -62,7 +62,7 @@
     }
     .brand-banner {
       max-width: 430px;
-      margin: 28px auto 14px;
+      margin: 28px auto 18px;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -175,27 +175,71 @@
       padding: 8px 14px;
       border-radius: 9px;
     }
-    .table-wrap { overflow-x: auto; border-radius: 10px; }
+    .scroll-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--primary);
+      background: #e8f0f8;
+      border: 1px solid #c5d6e8;
+      border-radius: 999px;
+      padding: 5px 12px;
+      margin-bottom: 10px;
+    }
+    .table-wrap {
+      position: relative;
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      -webkit-overflow-scrolling: touch;
+    }
+    .table-wrap::after {
+      content: "";
+      position: sticky;
+      right: 0;
+      top: 0;
+      pointer-events: none;
+    }
     table {
       width: 100%;
-      border-collapse: collapse;
-      font-size: 0.92rem;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.9rem;
     }
     th, td {
-      border: 1px solid var(--border);
-      padding: 8px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 6px;
       text-align: center;
     }
-    th {
+    thead th {
+      border-top: 1px solid var(--border);
       background: #eef3f8;
       color: var(--primary);
       font-weight: 700;
     }
-    td.name-col, th.name-col {
+    /* Columna de nombres fija y compacta */
+    th.name-col, td.name-col {
+      position: sticky;
+      left: 0;
+      z-index: 2;
       text-align: left;
       white-space: nowrap;
-      padding-left: 12px;
+      max-width: 142px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding-left: 8px;
+      padding-right: 8px;
+      border-left: 1px solid var(--border);
       border-right: 3px solid var(--day-sep);
+      box-shadow: 4px 0 8px -3px rgba(15, 23, 42, 0.16);
+      background: #ffffff;
+    }
+    thead th.name-col {
+      z-index: 3;
+      background: #eef3f8;
     }
     tr.locked .day-cell {
       filter: saturate(0.45) brightness(0.96);
@@ -209,6 +253,8 @@
       border-top: 2px solid var(--day-sep);
     }
     tr.totals-row td.name-col {
+      text-align: right;
+      letter-spacing: 0.04em;
       background: #e2e8f0;
     }
 
@@ -232,10 +278,12 @@
     .lunch-head {
       background: var(--lunch-head) !important;
       color: var(--lunch-head-text) !important;
+      min-width: 34px;
     }
     .dinner-head {
       background: var(--dinner-head) !important;
       color: var(--dinner-head-text) !important;
+      min-width: 34px;
     }
     .lunch-cell {
       background: var(--lunch-soft);
@@ -257,6 +305,9 @@
     }
 
     /* Vista comensal: casillas grandes que ocupan casi toda la celda */
+    .resident-table {
+      border-collapse: collapse;
+    }
     .resident-table td.meal-box-cell {
       padding: 0;
       height: 58px;
@@ -301,10 +352,10 @@
 
     .badge {
       display: inline-block;
-      font-size: 0.72rem;
-      padding: 2px 6px;
+      font-size: 0.68rem;
+      padding: 1px 4px;
       border-radius: 4px;
-      margin-left: 6px;
+      margin-left: 4px;
       font-weight: 700;
       background: #d4edda;
       color: #155724;
@@ -458,7 +509,7 @@
       <div class="topbar">
         <div>
           <h2 style="margin-bottom: 4px;">Panel de Cocina</h2>
-          <span class="note">Semanas de lunes a domingo. Los invitados (I) aparecen solo si tienen almuerzo o cena esa semana.</span>
+          <span class="note">En la semana actual se muestran los días desde hoy hasta el domingo; las siguientes, completas.</span>
         </div>
         <div class="actions">
           <button class="btn-secondary" onclick="refreshKitchen()">Actualizar</button>
@@ -471,9 +522,12 @@
         <span class="legend-item legend-c">C = Cena</span>
       </div>
 
-      <div class="week-title" id="kitWeekTitle" style="margin-bottom: 12px; display: inline-block;"></div>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:10px;">
+        <div class="week-title" id="kitWeekTitle" style="margin-bottom:0;"></div>
+        <div class="scroll-hint" id="kitScrollHint">⇄ Desliza solo los días (nombres fijos)</div>
+      </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap" id="kitchenTableWrap">
         <table id="kitchenTable"></table>
       </div>
 
@@ -569,6 +623,15 @@
       if (dateKey > todayKey) return true;
       if (dateKey === todayKey && now.getHours() < 12) return true;
       return false;
+    }
+
+    function formatKitchenName(name) {
+      const clean = String(name || '').trim();
+      if (clean.length <= 18) return clean;
+      const parts = clean.split(/\s+/);
+      if (parts.length === 1) return clean.slice(0, 17) + '.';
+      const lastInitial = parts.pop().charAt(0).toUpperCase();
+      return `${parts.join(' ')} ${lastInitial}.`;
     }
 
     function switchAuthTab(mode) {
@@ -820,38 +883,46 @@
     }
 
     function renderKitchenWeek() {
-      const dates = getWeekDates(kitWeekOffset);
-      const keys = dates.map(toKey);
+      const weekDates = getWeekDates(kitWeekOffset);
+      const todayKey = toKey(new Date());
+
+      // En la semana actual, solo desde hoy hasta el domingo; en siguientes, completa
+      const entries = weekDates
+        .map((date, dayIndex) => ({ date, dayIndex, key: toKey(date) }))
+        .filter(item => kitWeekOffset > 0 || item.key >= todayKey);
+
       document.getElementById('kitPrevBtn').disabled = kitWeekOffset === 0;
       document.getElementById('kitWeekTitle').textContent =
-        `Semana del ${formatShort(dates[0])} al ${formatShort(dates[6])}`;
+        `Semana del ${formatShort(weekDates[0])} al ${formatShort(weekDates[6])}`;
 
       const residents = session.people.filter(p => p.category === 'C');
       const guests = session.people.filter(p =>
-        p.category === 'I' && keys.some(k => (p.meals[k] || 0) > 0)
+        p.category === 'I' && entries.some(e => (p.meals[e.key] || 0) > 0)
       );
       const visible = [...residents, ...guests];
 
-      const totals = keys.map(() => ({ l: 0, d: 0 }));
+      const totals = entries.map(() => ({ l: 0, d: 0 }));
 
       let html = '<thead><tr><th class="name-col" rowspan="2">Comensal</th>';
-      dates.forEach((d, i) => {
-        html += `<th class="day-group-head day-${i}" colspan="2">${DAY_NAMES[i]} ${formatShort(d)}</th>`;
+      entries.forEach(item => {
+        html += `<th class="day-group-head day-${item.dayIndex}" colspan="2">${DAY_NAMES[item.dayIndex]} ${formatShort(item.date)}</th>`;
       });
       html += '</tr><tr>';
-      dates.forEach(() => {
+      entries.forEach(() => {
         html += '<th class="lunch-head">A</th><th class="dinner-head">C</th>';
       });
       html += '</tr></thead><tbody>';
 
       if (visible.length === 0) {
-        html += `<tr><td colspan="15" style="padding:20px;color:var(--muted);">No hay comensales dados de alta todavía.</td></tr>`;
+        const span = Math.max(1, entries.length * 2);
+        html += `<tr><td colspan="${span}" style="padding:20px;color:var(--muted);">No hay comensales dados de alta todavía.</td></tr>`;
       } else {
         visible.forEach(p => {
           const isGuest = p.category === 'I';
-          html += `<tr class="${isGuest ? 'guest-row' : ''}"><td class="name-col">${p.name}${isGuest ? '<span class="badge">I</span>' : ''}</td>`;
-          keys.forEach((k, i) => {
-            const val = p.meals[k] || 0;
+          const shortName = formatKitchenName(p.name);
+          html += `<tr class="${isGuest ? 'guest-row' : ''}"><td class="name-col" title="${p.name.replace(/"/g, '&quot;')}">${shortName}${isGuest ? '<span class="badge">I</span>' : ''}</td>`;
+          entries.forEach((item, i) => {
+            const val = p.meals[item.key] || 0;
             const lunch = val === 1 || val === 3;
             const dinner = val === 2 || val === 3;
             if (lunch) totals[i].l++;
@@ -862,13 +933,22 @@
         });
       }
 
-      html += '<tr class="totals-row"><td class="name-col">Total (A = Almuerzo, C = Cena)</td>';
+      html += '<tr class="totals-row"><td class="name-col">TOTAL</td>';
       totals.forEach(t => {
         html += `<td class="lunch-cell">${t.l}</td><td class="dinner-cell">${t.d}</td>`;
       });
       html += '</tr></tbody>';
 
-      document.getElementById('kitchenTable').innerHTML = html;
+      const table = document.getElementById('kitchenTable');
+      table.innerHTML = html;
+
+      // Mostrar el aviso de deslizar solo si la tabla excede el ancho disponible
+      const wrap = document.getElementById('kitchenTableWrap');
+      const hint = document.getElementById('kitScrollHint');
+      requestAnimationFrame(() => {
+        const needsScroll = wrap.scrollWidth > wrap.clientWidth + 4;
+        hint.classList.toggle('hidden', !needsScroll);
+      });
     }
   </script>
 </body>

@@ -195,13 +195,6 @@
       border: 1px solid var(--border);
       -webkit-overflow-scrolling: touch;
     }
-    .table-wrap::after {
-      content: "";
-      position: sticky;
-      right: 0;
-      top: 0;
-      pointer-events: none;
-    }
     table {
       width: 100%;
       border-collapse: separate;
@@ -278,12 +271,12 @@
     .lunch-head {
       background: var(--lunch-head) !important;
       color: var(--lunch-head-text) !important;
-      min-width: 34px;
+      min-width: 36px;
     }
     .dinner-head {
       background: var(--dinner-head) !important;
       color: var(--dinner-head-text) !important;
-      min-width: 34px;
+      min-width: 36px;
     }
     .lunch-cell {
       background: var(--lunch-soft);
@@ -294,6 +287,18 @@
       background: var(--dinner-soft);
       color: #1e3a8a;
       font-weight: 700;
+    }
+    td.kit-toggle {
+      cursor: pointer;
+      user-select: none;
+      min-width: 36px;
+      height: 38px;
+      transition: background 0.12s, transform 0.05s;
+    }
+    td.lunch-cell.kit-toggle:hover { background: var(--lunch-soft-hover); }
+    td.dinner-cell.kit-toggle:hover { background: var(--dinner-soft-hover); }
+    td.kit-toggle.is-dirty {
+      box-shadow: inset 0 0 0 2px var(--primary);
     }
     tr.totals-row .lunch-cell {
       background: #fecaca;
@@ -532,7 +537,8 @@
 
       <div class="week-nav" style="margin-top: 18px;">
         <button class="btn-secondary" id="kitPrevBtn" onclick="changeKitWeek(-1)">← Anterior</button>
-        <button id="kitNextBtn" onclick="changeKitWeek(1)">Siguiente →</button>
+        <button class="btn-accent" id="kitSaveBtn" onclick="saveKitchenChanges()" disabled>Guardar</button>
+        <button class="btn-secondary" id="kitNextBtn" onclick="changeKitWeek(1)">Siguiente →</button>
       </div>
       <div id="kitMsg"></div>
     </div>
@@ -568,6 +574,7 @@
     let resWeekOffset = 0;
     let kitWeekOffset = 0;
     let draftChanges = {};
+    let kitDraftChanges = {};
 
     const DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
@@ -666,6 +673,7 @@
         document.getElementById('brandBanner').classList.add('hidden');
         if (data.role === 'kitchen') {
           kitWeekOffset = 0;
+          kitDraftChanges = {};
           document.getElementById('kitchenView').classList.remove('hidden');
           renderKitchenWeek();
         } else {
@@ -685,6 +693,7 @@
     function logout() {
       session = { user: '', pass: '', role: '', meals: {}, people: [] };
       draftChanges = {};
+      kitDraftChanges = {};
       document.getElementById('residentView').classList.add('hidden');
       document.getElementById('kitchenView').classList.add('hidden');
       document.getElementById('authView').classList.remove('hidden');
@@ -855,8 +864,20 @@
     }
 
     // --- COCINA ---
+    function updateKitchenSaveButton() {
+      const btn = document.getElementById('kitSaveBtn');
+      if (!btn) return;
+      const count = Object.keys(kitDraftChanges).length;
+      btn.disabled = count === 0;
+      btn.textContent = count > 0 ? `Guardar (${count})` : 'Guardar';
+    }
+
     function changeKitWeek(delta) {
       if (kitWeekOffset + delta < 0) return;
+      if (Object.keys(kitDraftChanges).length > 0) {
+        if (!confirm('Tienes cambios sin guardar en cocina. ¿Cambiar de semana y descartarlos?')) return;
+        kitDraftChanges = {};
+      }
       kitWeekOffset += delta;
       renderKitchenWeek();
     }
@@ -871,6 +892,7 @@
         });
         if (data.ok) {
           session.people = data.people || [];
+          kitDraftChanges = {};
           renderKitchenWeek();
           showMsg('kitMsg', '');
         } else {
@@ -878,6 +900,73 @@
         }
       } catch (err) {
         showMsg('kitMsg', 'Error de conexión.', 'error');
+      }
+    }
+
+    function getPersonEffectiveCode(person, dateKey) {
+      const draftKey = `${person.category}|${person.name}|${dateKey}`;
+      if (kitDraftChanges.hasOwnProperty(draftKey)) {
+        return kitDraftChanges[draftKey];
+      }
+      return Number((person.meals && person.meals[dateKey]) || 0);
+    }
+
+    function toggleKitchenMeal(category, encodedName, dateKey, mealType) {
+      const name = decodeURIComponent(encodedName);
+      const person = session.people.find(p => p.category === category && p.name === name);
+      if (!person) return;
+
+      const baseCode = Number((person.meals && person.meals[dateKey]) || 0);
+      const currentCode = getPersonEffectiveCode(person, dateKey);
+
+      let lunch = currentCode === 1 || currentCode === 3;
+      let dinner = currentCode === 2 || currentCode === 3;
+      if (mealType === 'lunch') lunch = !lunch;
+      if (mealType === 'dinner') dinner = !dinner;
+      const nextCode = (lunch ? 1 : 0) + (dinner ? 2 : 0);
+
+      const draftKey = `${category}|${name}|${dateKey}`;
+      if (nextCode === baseCode) {
+        delete kitDraftChanges[draftKey];
+      } else {
+        kitDraftChanges[draftKey] = nextCode;
+      }
+
+      renderKitchenWeek();
+    }
+
+    async function saveKitchenChanges() {
+      const keys = Object.keys(kitDraftChanges);
+      if (keys.length === 0) return;
+
+      const updates = keys.map(k => {
+        const [category, name, date] = k.split('|');
+        return { category, name, date, code: kitDraftChanges[k] };
+      });
+
+      const btn = document.getElementById('kitSaveBtn');
+      btn.disabled = true;
+      showMsg('kitMsg', 'Guardando cambios...', 'ok');
+
+      try {
+        const data = await apiCall({
+          action: 'kitchenSaveMeals',
+          username: session.user,
+          password: session.pass,
+          updates
+        });
+        if (!data.ok) {
+          showMsg('kitMsg', data.error || 'No se pudieron guardar los cambios.', 'error');
+          updateKitchenSaveButton();
+          return;
+        }
+        session.people = data.people || session.people;
+        kitDraftChanges = {};
+        renderKitchenWeek();
+        showMsg('kitMsg', 'Cambios guardados en la hoja.', 'ok');
+      } catch (err) {
+        showMsg('kitMsg', 'Error de conexión al guardar.', 'error');
+        updateKitchenSaveButton();
       }
     }
 
@@ -896,7 +985,7 @@
 
       const residents = session.people.filter(p => p.category === 'C');
       const guests = session.people.filter(p =>
-        p.category === 'I' && entries.some(e => (p.meals[e.key] || 0) > 0)
+        p.category === 'I' && entries.some(e => getPersonEffectiveCode(p, e.key) > 0)
       );
       const visible = [...residents, ...guests];
 
@@ -919,23 +1008,37 @@
         visible.forEach(p => {
           const isGuest = p.category === 'I';
           const shortName = formatKitchenName(p.name);
+          const encodedName = encodeURIComponent(p.name);
           html += `<tr class="${isGuest ? 'guest-row' : ''}"><td class="name-col" title="${p.name.replace(/"/g, '&quot;')}">${shortName}${isGuest ? '<span class="badge">I</span>' : ''}</td>`;
           entries.forEach((item, i) => {
-            const val = p.meals[item.key] || 0;
+            const baseVal = Number((p.meals && p.meals[item.key]) || 0);
+            const val = getPersonEffectiveCode(p, item.key);
+            const baseLunch = baseVal === 1 || baseVal === 3;
+            const baseDinner = baseVal === 2 || baseVal === 3;
             const lunch = val === 1 || val === 3;
             const dinner = val === 2 || val === 3;
             if (lunch) totals[i].l++;
             if (dinner) totals[i].d++;
-            html += `<td class="lunch-cell">${lunch ? '✓' : ''}</td><td class="dinner-cell">${dinner ? '✓' : ''}</td>`;
+            const lunchDirty = lunch !== baseLunch ? ' is-dirty' : '';
+            const dinnerDirty = dinner !== baseDinner ? ' is-dirty' : '';
+            html += `<td class="lunch-cell kit-toggle${lunchDirty}" onclick="toggleKitchenMeal('${p.category}','${encodedName}','${item.key}','lunch')">${lunch ? '✓' : ''}</td>`;
+            html += `<td class="dinner-cell kit-toggle${dinnerDirty}" onclick="toggleKitchenMeal('${p.category}','${encodedName}','${item.key}','dinner')">${dinner ? '✓' : ''}</td>`;
           });
           html += '</tr>';
         });
       }
 
+      html += '<tr class="totals-row"><td class="name-col">TOTAL</td>';
+      totals.forEach(t => {
+        html += `<td class="lunch-cell">${t.l}</td><td class="dinner-cell">${t.d}</td>`;
+      });
+      html += '</tr></tbody>';
+
       const table = document.getElementById('kitchenTable');
       table.innerHTML = html;
 
-      // Mostrar el aviso de deslizar solo si la tabla excede el ancho disponible
+      updateKitchenSaveButton();
+
       const wrap = document.getElementById('kitchenTableWrap');
       const hint = document.getElementById('kitScrollHint');
       requestAnimationFrame(() => {
@@ -943,39 +1046,6 @@
         hint.classList.toggle('hidden', !needsScroll);
       });
     }
-
-    function handleKitchenSaveMeals(sheet, username, password, updates) {
-  if (
-    String(username || '').trim().toLowerCase() !== KITCHEN_USER ||
-    String(password || '').trim() !== KITCHEN_PASS
-  ) {
-    return { ok: false, error: 'Acceso denegado.' };
-  }
-
-  const list = Array.isArray(updates) ? updates : [];
-  if (list.length === 0) {
-    return handleKitchenData(sheet, username, password);
-  }
-
-  let { values } = readSheet(sheet);
-
-  list.forEach(item => {
-    const name = String(item.name || '').trim();
-    const category = String(item.category || '').trim().toUpperCase();
-    const dateStr = formatDateKey(item.date);
-    const code = Number(item.code || 0);
-    if (!name || !dateStr) return;
-
-    const col = findColumnByName(values, name, category || null);
-    if (col === -1) return;
-
-    const row = findOrCreateDateRow(sheet, values, dateStr);
-    sheet.getRange(row, col).setValue(code);
-    values = readSheet(sheet).values;
-  });
-
-  return handleKitchenData(sheet, username, password);
-}
   </script>
 </body>
 </html>

@@ -175,6 +175,19 @@
       padding: 8px 14px;
       border-radius: 9px;
     }
+    .week-nav.kitchen-nav {
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+    .week-nav.kitchen-nav button {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 9px 6px;
+      font-size: 0.84rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .scroll-hint {
       display: inline-flex;
       align-items: center;
@@ -535,10 +548,10 @@
         <table id="kitchenTable"></table>
       </div>
 
-      <div class="week-nav" style="margin-top: 18px;">
-        <button class="btn-secondary" id="kitPrevBtn" onclick="changeKitWeek(-1)">← Anterior</button>
+      <div class="week-nav kitchen-nav" style="margin-top: 18px;">
+        <button class="btn-secondary" id="kitPrevBtn" onclick="changeKitWeek(-1)">← Ant.</button>
         <button class="btn-accent" id="kitSaveBtn" onclick="saveKitchenChanges()" disabled>Guardar</button>
-        <button class="btn-secondary" id="kitNextBtn" onclick="changeKitWeek(1)">Siguiente →</button>
+        <button class="btn-secondary" id="kitNextBtn" onclick="changeKitWeek(1)">Sig. →</button>
       </div>
       <div id="kitMsg"></div>
     </div>
